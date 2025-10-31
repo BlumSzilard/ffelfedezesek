@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <title>Időgép Kvíz Különbségtippeléssel</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 800px; margin: 40px auto; line-height: 1.6; }
+        h1 { color: #333; border-bottom: 2px solid #ccc; padding-bottom: 10px; }
+        #pontszam { font-size: 1.2em; font-weight: bold; color: #007bff; margin-bottom: 20px; }
+
+        /* Kétszereplős elrendezés (Flexbox) */
+        .esemeny-par { display: flex; justify-content: space-between; gap: 20px; margin-bottom: 30px; }
+        
+        /* Javított .esemeny div: Fix minimális magasság a panel egyenletességéért */
+        .esemeny { 
+            flex-basis: 50%; 
+            padding: 15px; 
+            border: 1px solid #eee; 
+            border-radius: 8px; 
+            background-color: #f9f9f9; 
+            text-align: center; 
+            min-height: 400px; /* Fix minimális magasság */
+        }
+        .esemeny-title { font-weight: bold; margin-bottom: 10px; font-size: 1.1em; }
+        
+        /* JAVÍTOTT KÉP STÍLUS */
+        .esemeny img { 
+            width: 100%; 
+            max-height: 250px; /* Maximális magasság beállítása */
+            object-fit: contain; /* A legfontosabb: megtartja az arányokat, nem vág le */
+            background-color: white; /* Hogy az üres részek fehér hátterűek legyenek */
+            border-radius: 5px; 
+            margin-bottom: 10px; 
+        }
+
+        /* Vezérlőgombok és eredmény */
+        .controls { margin-top: 30px; }
+        .controls button { padding: 10px 15px; margin-right: 10px; cursor: pointer; border: none; border-radius: 5px; }
+        
+        .kulonbseg-input { 
+            margin: 15px 0; 
+            padding: 10px; 
+            border: 1px solid #ccc; 
+            border-radius: 5px;
+            display: inline-block;
+        }
+        
+        .kulonbseg-input label { display: block; font-weight: bold; margin-bottom: 5px; }
+        .kulonbseg-input input[type="number"] { padding: 8px; width: 150px; border-radius: 3px; border: 1px solid #aaa; }
+        
+        .eredmeny { margin-top: 20px; padding: 15px; border-radius: 5px; }
+        .correct { background-color: #d4edda; color: #155724; }
+        .incorrect { background-color: #f8d7da; color: #721c24; }
+        .info { background-color: #ffeeba; color: #856404; margin-top: 15px; padding: 10px; border-radius: 5px; }
+    </style>
+</head>
+<body>
+
+    <h1>⏳ Időgép Kvíz Különbségtippeléssel - Ki volt előbb?</h1>
+    <div id="pontszam">Pontszám: 0</div>
+
+    <div id="kerdes-kontener">
+        </div>
+
+    <div id="eredmeny-kontener">
+        </div>
+
+    <script>
+        const eredetiOsszesEsemeny = [
+             { ev: 1490, leiras: "Mátyás király halála", kepFajl: "matyas.jpg" },
+            { ev: 1526, leiras: "Mohácsi csata", kepFajl: "mohacs.jpg" },
+            { ev: 1541, leiras: "Buda tötök kézre kerülése", kepFajl: "buda_torok.jpg" },
+            { ev: 1455, leiras: "Gutenberg elkészül az első nyomtatott Bibliával", kepFajl: "nyomtatas.jpg" },
+            { ev: 1517, leiras: "Luther Wittenbergben közzéteszi tételeit: a reformáció kezdete", kepFajl: "luther.jpg" },
+            { ev: 1492, leiras: "Kolumbusz első útja", kepFajl: "kolumbusz.png" },
+            { ev: 1487, leiras: "Diaz felfedezőútja", kepFajl: "diaz.png" },
+            { ev: 1497, leiras: "Vasco da Gama elindul felfedezőútjára", kepFajl: "vasco.png" },
+            { ev: 1519, leiras: "Magellán öt hajóval elindul", kepFajl: "magellan.png" },
+            { ev: 1522, leiras: "Magellán egy hajója visszaér", kepFajl: "magellan.png" }
+        ];
+
+        let aktualisPontszam = 0;
+        let esemenyekKeverve = []; 
+        let aktualisEsemenyIndex = 0; 
+        let aktualisEsemenyA = null;
+        let aktualisEsemenyB = null;
+        let duplazoAktiv = false;
+        
+        /**
+         * Fisher-Yates keverő algoritmus.
+         */
+        function shuffleArray(array) {
+            const shuffled = [...array]; 
+            for (let i = shuffled.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+            }
+            return shuffled;
+        }
+        
+        /**
+         * Kiválasztja a kevert listából a következő két eseményt.
+         */
+        function getNextPair() {
+            if (esemenyekKeverve.length - aktualisEsemenyIndex < 2) {
+                return null;
+            }
+            const A = esemenyekKeverve[aktualisEsemenyIndex];
+            const B = esemenyekKeverve[aktualisEsemenyIndex + 1];
+            aktualisEsemenyIndex += 2;
+            aktualisEsemenyA = A;
+            aktualisEsemenyB = B;
+            return { A, B };
+        }
+
+        /**
+         * KIÉRTÉKELI a játékos tippjét a két esemény időbeli sorrendjére.
+         * @param {string} tipp - 'A', 'B' vagy 'E'
+         */
+        function evaluateGuess(tipp) {
+            if (!aktualisEsemenyA || !aktualisEsemenyB) { return; }
+
+            // 1. Különbség tipp beolvasása és validálása
+            const kulonbsegInput = document.getElementById('kulonbseg-tipp');
+            const megadottKulonbseg = parseInt(kulonbsegInput.value);
+            
+            if (isNaN(megadottKulonbseg)) {
+                alert("Kérlek, adj meg érvényes számot az évszámkülönbségre!");
+                return;
+            }
+            
+            // 2. Sorrendtipp (A/B/E) kiértékelése (pontvaltozas1)
+            let pontvaltozas1 = 0;
+            let helyesValasz;
+            if (aktualisEsemenyA.ev < aktualisEsemenyB.ev) {
+                helyesValasz = 'A';
+            } else if (aktualisEsemenyA.ev > aktualisEsemenyB.ev) {
+                helyesValasz = 'B';
+            } else {
+                helyesValasz = 'E';
+            }
+
+            const helyesSorrend = tipp === helyesValasz;
+
+            if (helyesSorrend) {
+                pontvaltozas1 = duplazoAktiv ? 2 : 1;
+            } else {
+                pontvaltozas1 = duplazoAktiv ? -1 : 0;
+            }
+            
+            // 3. Különbségtipp kiértékelése (pontvaltozas2)
+            const pontvaltozas2 = evaluateDifference(aktualisEsemenyA, aktualisEsemenyB, tipp, megadottKulonbseg);
+
+            // 4. Pontszám frissítése
+            const osszPontvaltozas = pontvaltozas1 + pontvaltozas2;
+            aktualisPontszam += osszPontvaltozas;
+            document.getElementById('pontszam').textContent = `Pontszám: ${aktualisPontszam}`;
+
+            showResult(helyesSorrend, pontvaltozas1, helyesValasz, pontvaltozas2, megadottKulonbseg);
+        }
+        
+        /**
+         * KIÉRTÉKELI a játékos tippjét a két évszám közötti különbségre.
+         * @param {object} eventA - A esemény
+         * @param {object} eventB - B esemény
+         * @param {string} tipp - 'A', 'B' vagy 'E' (a nagyobb/kisebb meghatározásához)
+         * @param {number} megadottKulonbseg - A játékos tippje
+         * @returns {number} A különbségtippért járó pontszám
+         */
+        function evaluateDifference(eventA, eventB, tipp, megadottKulonbseg) {
+            let kisebbEv, nagyobbEv;
+            
+            // Megkeressük, hogy melyik volt a korábbi/kisebb évszám
+            if (eventA.ev < eventB.ev) {
+                kisebbEv = eventA.ev;
+                nagyobbEv = eventB.ev;
+            } else if (eventA.ev > eventB.ev) {
+                kisebbEv = eventB.ev;
+                nagyobbEv = eventA.ev;
+            } else {
+                // Ha egy évben voltak, a tényleges különbség 0
+                kisebbEv = nagyobbEv = eventA.ev;
+            }
+
+            // Tényleges különbség: A NAGYOBBNAK JELÖLT évszám mínusz a KISEBBNEK JELÖLT évszám
+            let tenylegesKulonbseg = 0;
+            if (tipp === 'A') {
+                 // A volt a nagyobb ÉVSZÁM-ú
+                tenylegesKulonbseg = eventA.ev - eventB.ev; 
+            } else if (tipp === 'B') {
+                 // B volt a nagyobb ÉVSZÁM-ú
+                tenylegesKulonbseg = eventB.ev - eventA.ev; 
+            } else {
+                // Eset: 'E' (egy évben) -> a különbség 0
+                tenylegesKulonbseg = 0;
+            }
+            
+            // A Tényleges Kulonbseg itt negatív is lehet, ha a játékos helytelenül jelölte meg a NAGYOBB évszámot.
+            // Például: Ha A=1960, B=1970, és a játékos 'A'-t jelöli, tenylegesKulonbseg = 1960-1970 = -10.
+            
+            // A pontozás alapja a két szám KÜLÖNBSÉGÉNEK ABSZOLÚT ÉRTÉKE.
+            const pontozasAlapja = Math.abs(tenylegesKulonbseg - megadottKulonbseg);
+
+            let pontszam = 0;
+            
+            if (pontozasAlapja === 0) {
+                pontszam = 3; // pontosan nulla: 3 pont
+            } else if (pontozasAlapja === 1) {
+                pontszam = 2; // pontosan egy: 2 pont
+            } else if (pontozasAlapja <= 5) { // (1 < x <= 5)
+                pontszam = 1; // egynél nagyobb, de maximum öt: 1 pont
+            } else if (pontozasAlapja <= 10) { // (5 < x <= 10)
+                pontszam = 0; // ötnél nagyobb, de maximum 10: 0 pont
+            } else { // (x > 10)
+                pontszam = -1; // tíznél nagyobb: -1 pont
+            }
+            
+            return pontszam;
+        }
+
+        function showResult(helyesSorrend, pontvaltozas1, helyesValasz, pontvaltozas2, megadottKulonbseg) {
+            const eredmenyDiv = document.getElementById('eredmeny-kontener');
+            eredmenyDiv.innerHTML = '';
+            
+            const osszPontvaltozas = pontvaltozas1 + pontvaltozas2;
+            const tenylegesKulonbseg = (aktualisEsemenyA.ev - aktualisEsemenyB.ev);
+            const tenylegesKulonbsegMeghatarozott = (helyesValasz === 'A' ? aktualisEsemenyA.ev : aktualisEsemenyB.ev) - (helyesValasz === 'A' ? aktualisEsemenyB.ev : aktualisEsemenyA.ev);
+            
+            const sorrendUzenet = helyesSorrend ? '✅ Helyes sorrend tipp!' : '❌ Tévedtél a sorrendben!';
+            const sorrendMagyarazat = `<p><strong>Sorrend pontszám:</strong> ${pontvaltozas1 > 0 ? `+${pontvaltozas1}` : pontvaltozas1} pont. (${duplazoAktiv ? 'Duplázóval' : 'Normál'})</p>`;
+            
+            const kulonbsegMagyarazat = `
+                <p><strong>Különbségtipp:</strong> ${megadottKulonbseg} év</p>
+                <p><strong>Tényleges különbség (Nagyobb ÉV mínusz Kisebb ÉV):</strong> ${Math.abs(tenylegesKulonbsegMeghatarozott)} év.</p>
+                <p><strong>Számítási alap (NAGYOBBNAK JELÖLT évszám mínusz KISEBBNEK JELÖLT évszám):</strong> ${tenylegesKulonbseg} (A - B) vagy ${-tenylegesKulonbseg} (B - A) volt.</p>
+                <p><strong>Különbség pontszám:</strong> ${pontvaltozas2 > 0 ? `+${pontvaltozas2}` : pontvaltozas2} pont.</p>
+            `;
+            
+            eredmenyDiv.innerHTML = `
+                <div class="${helyesSorrend ? 'correct' : 'incorrect'}">
+                    <p><strong>${sorrendUzenet}</strong></p>
+                </div>
+                
+                <p>--- ÉVszámok ---</p>
+                <p><strong>A) Évszám:</strong> ${aktualisEsemenyA.ev} (${aktualisEsemenyA.leiras})</p>
+                <p><strong>B) Évszám:</strong> ${aktualisEsemenyB.ev} (${aktualisEsemenyB.leiras})</p>
+                <p>A helyes korábbi: <strong>${helyesValasz}</strong>.</p>
+                
+                <p>--- Pontozás ---</p>
+                ${sorrendMagyarazat}
+                ${kulonbsegMagyarazat}
+
+                <h3 style="color: ${osszPontvaltozas >= 0 ? 'green' : 'red'};">Összesen kapott pont: ${osszPontvaltozas > 0 ? `+${osszPontvaltozas}` : osszPontvaltozas}</h3>
+
+                <button onclick="startNextQuestion()">Következő kérdés</button>
+            `;
+            
+            document.getElementById('kerdes-kontener').innerHTML = '';
+            duplazoAktiv = false;
+        }
+
+        function toggleDuplazo() {
+            duplazoAktiv = !duplazoAktiv;
+            
+            const button = document.getElementById('duplazo-gomb');
+            button.textContent = `Dupla vagy Mínusz (Aktuális: ${duplazoAktiv ? 'IGEN (+2/-1)' : 'NEM (+1/0)'})`;
+        }
+
+
+        function startNextQuestion() {
+            if (esemenyekKeverve.length === 0) {
+                esemenyekKeverve = shuffleArray(eredetiOsszesEsemeny);
+                aktualisEsemenyIndex = 0; 
+            }
+
+            const par = getNextPair();
+            const kerdesKontener = document.getElementById('kerdes-kontener');
+            const eredmenyDiv = document.getElementById('eredmeny-kontener');
+            
+            eredmenyDiv.innerHTML = '';
+            eredmenyDiv.className = 'eredmeny';
+
+            if (par === null) {
+                kerdesKontener.innerHTML = `<h2>🏁 A játéknak vége!</h2><p>Gratulálok! Végső pontszámod: <strong>${aktualisPontszam}</strong></p>`;
+                return;
+            }
+
+            const duplazoButton = `
+                <button id="duplazo-gomb" onclick="toggleDuplazo()" style="background-color: #ffc107; color: #333;">
+                    Dupla vagy Mínusz (Aktuális: ${duplazoAktiv ? 'IGEN (+2/-1)' : 'NEM (+1/0)'})
+                </button>
+                <div class="info">
+                    Egy kérdésre csak egyszer aktiválható.
+                </div>
+            `;
+            
+            kerdesKontener.innerHTML = `
+                <div class="esemeny-par">
+                    <div class="esemeny">
+                        <div class="esemeny-title">A) Esemény:</div>
+                        <img src="${par.A.kepFajl}" alt="A esemény: ${par.A.leiras}" title="${par.A.leiras}">
+                        <p>${par.A.leiras}</p>
+                    </div>
+                    
+                    <div class="esemeny">
+                        <div class="esemeny-title">B) Esemény:</div>
+                        <img src="${par.B.kepFajl}" alt="B esemény: ${par.B.leiras}" title="${par.B.leiras}">
+                        <p>${par.B.leiras}</p>
+                    </div>
+                </div>
+
+                <div class="controls">
+                    <h3>1. Melyik esemény történt korábban?</h3>
+                    <button onclick="evaluateGuess('A')" style="background-color: #28a745; color: white;">A volt előbb</button>
+                    <button onclick="evaluateGuess('B')" style="background-color: #dc3545; color: white;">B volt előbb</button>
+                    <button onclick="evaluateGuess('E')" style="background-color: #17a2b8; color: white;">E: Egy évben</button>
+                    
+                    <div class="kulonbseg-input">
+                        <label for="kulonbseg-tipp">2. Tippeld a két évszám különbségét (abszolút értékben):</label>
+                        <input type="number" id="kulonbseg-tipp" placeholder="Pl. 10 (év)">
+                    </div>
+
+                    <h3 style="margin-top: 20px;">Pontozás opció:</h3>
+                    ${duplazoButton}
+                </div>
+            `;
+        }
+
+
+        startNextQuestion();
+    </script>
+
+</body>
+</html>

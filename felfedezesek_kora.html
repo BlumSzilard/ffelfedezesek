@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    <meta charset="UTF-8">
+    <title>Történelmi Kvíz Képekkel</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 800px; margin: 40px auto; line-height: 1.6; }
+        h1 { color: #333; border-bottom: 2px solid #ccc; padding-bottom: 10px; }
+        #pontszam { font-size: 1.2em; font-weight: bold; color: #007bff; margin-bottom: 20px; }
+        .esemeny-par { display: flex; justify-content: space-between; gap: 20px; margin-bottom: 30px; }
+        .esemeny-title { font-weight: bold; margin-bottom: 10px; font-size: 1.1em; }
+        .controls button { padding: 10px 15px; margin-right: 10px; cursor: pointer; border: none; border-radius: 5px; }
+        .eredmeny { margin-top: 20px; padding: 15px; border-radius: 5px; }
+        .correct { background-color: #d4edda; color: #155724; }
+        .incorrect { background-color: #f8d7da; color: #721c24; }
+        .info { background-color: #ffeeba; color: #856404; margin-top: 15px; padding: 10px; border-radius: 5px; }
+        .esemeny { 
+            /* ... a többi tulajdonság ... */ 
+            /* Fix magasságot adunk a div-nek a jobb elrendezésért */
+            min-height: 400px; 
+        }
+        
+        .esemeny img { 
+            /* Max magasságot adunk a kép területének */
+            max-height: 250px; 
+            width: 100%; 
+            
+            /* ÚJ JAVÍTÁS: A képet illesztjük a konténerbe (nem vágunk le semmit) */
+            object-fit: contain; 
+            
+            /* A fehér sávot a kép háttereként adjuk meg, ha nem tölti ki a területet */
+            background-color: white; 
+            border-radius: 5px; 
+            margin-bottom: 10px; 
+        }
+    </style>
+</head>
+<body>
+
+    <h1>⏳ Történelem Kvíz Képekkel - földrajzi felfedezések kora és környéke</h1>
+    <div id="pontszam">Pontszám: 0</div>
+
+    <div id="kerdes-kontener">
+        </div>
+
+    <div id="eredmeny-kontener">
+        </div>
+
+    <script>
+        // Események: évszám, leírás, képfájl neve
+        const eredetiOsszesEsemeny = [
+            { ev: 1490, leiras: "Mátyás király halála", kepFajl: "matyas.jpg" },
+            { ev: 1526, leiras: "Mohácsi csata", kepFajl: "mohacs.jpg" },
+            { ev: 1541, leiras: "Buda tötök kézre kerülése", kepFajl: "buda_torok.jpg" },
+            { ev: 1455, leiras: "Gutenberg elkészül az első nyomtatott Bibliával", kepFajl: "nyomtatas.jpg" },
+            { ev: 1517, leiras: "Luther Wittenbergben közzéteszi tételeit: a reformáció kezdete", kepFajl: "luther.jpg" },
+            { ev: 1492, leiras: "Kolumbusz első útja", kepFajl: "kolumbusz.png" },
+            { ev: 1487, leiras: "Diaz felfedezőútja", kepFajl: "diaz.png" },
+            { ev: 1497, leiras: "Vasco da Gama elindul felfedezőútjára", kepFajl: "vasco.png" },
+            { ev: 1519, leiras: "Magellán öt hajóval elindul", kepFajl: "magellan.png" },
+            { ev: 1522, leiras: "Magellán egy hajója visszaér", kepFajl: "magellan.png" }
+        ];
+
+        let aktualisPontszam = 0;
+        let esemenyekKeverve = []; // A játékban felhasznált, kevert lista
+        let aktualisEsemenyIndex = 0; // Hogy hol tartunk a kevert listában
+        let aktualisEsemenyA = null;
+        let aktualisEsemenyB = null;
+        let duplazoAktiv = false;
+        
+        // --- 1. ÚJ SEGÉDFÜGGVÉNY: Fisher-Yates keverő algoritmus ---
+        function shuffleArray(array) {
+            // A tömb másolatával dolgozunk, hogy az eredetit (eredetiOsszesEsemeny) ne módosítsuk
+            const shuffled = [...array]; 
+            for (let i = shuffled.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                // Cseréld fel az elemeket
+                [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+            }
+            return shuffled;
+        }
+        
+        /**
+         * Kiválasztja a kevert listából a következő két, fel nem használt eseményt.
+         */
+        function getNextPair() {
+            // Ellenőrizzük, hogy van-e még legalább két esemény a listán
+            if (esemenyekKeverve.length - aktualisEsemenyIndex < 2) {
+                return null; // Nincs több pár, a játéknak vége
+            }
+
+            // Kiveszi a következő két eseményt a kevert listából
+            const A = esemenyekKeverve[aktualisEsemenyIndex];
+            const B = esemenyekKeverve[aktualisEsemenyIndex + 1];
+            
+            // Frissíti az indexet, hogy a következő kérdés a listán tovább haladjon
+            aktualisEsemenyIndex += 2;
+
+            // Megjegyezzük az aktuális párt a kiértékeléshez
+            aktualisEsemenyA = A;
+            aktualisEsemenyB = B;
+
+            return { A, B };
+        }
+
+        // --- A többi logika változatlan maradt ---
+        
+        function evaluateGuess(tipp) {
+            if (!aktualisEsemenyA || !aktualisEsemenyB) { return; }
+
+            let helyesValasz;
+            if (aktualisEsemenyA.ev < aktualisEsemenyB.ev) {
+                helyesValasz = 'A';
+            } else if (aktualisEsemenyA.ev > aktualisEsemenyB.ev) {
+                helyesValasz = 'B';
+            } else {
+                helyesValasz = 'E';
+            }
+
+            const helyes = tipp === helyesValasz;
+            let pontvaltozas;
+
+            if (helyes) {
+                pontvaltozas = duplazoAktiv ? 2 : 1;
+            } else {
+                pontvaltozas = duplazoAktiv ? -1 : 0;
+            }
+
+            aktualisPontszam += pontvaltozas;
+            document.getElementById('pontszam').textContent = `Pontszám: ${aktualisPontszam}`;
+
+            showResult(helyes, pontvaltozas, helyesValasz);
+        }
+
+        function showResult(helyes, pontvaltozas, helyesValasz) {
+            const eredmenyDiv = document.getElementById('eredmeny-kontener');
+            eredmenyDiv.innerHTML = '';
+            eredmenyDiv.className = `eredmeny ${helyes ? 'correct' : 'incorrect'}`;
+
+            let uzenet = helyes ? '✅ Helyes válasz!' : '❌ Tévedtél!';
+
+            const magyarazat = `
+                <p><strong>A) ${aktualisEsemenyA.ev}:</strong> ${aktualisEsemenyA.leiras}</p>
+                <p><strong>B) ${aktualisEsemenyB.ev}:</strong> ${aktualisEsemenyB.leiras}</p>
+                <p>A helyes válasz: <strong>${helyesValasz}</strong>. ${pontvaltozas > 0 ? `+${pontvaltozas}` : pontvaltozas} pont.</p>
+            `;
+
+            eredmenyDiv.innerHTML = `
+                <p><strong>${uzenet}</strong></p>
+                ${magyarazat}
+                <button onclick="startNextQuestion()">Következő kérdés</button>
+            `;
+            
+            document.getElementById('kerdes-kontener').innerHTML = '';
+            duplazoAktiv = false;
+        }
+
+        function toggleDuplazo() {
+            duplazoAktiv = !duplazoAktiv;
+            
+            const button = document.getElementById('duplazo-gomb');
+            button.textContent = `Dupla vagy Mínusz (Aktuális: ${duplazoAktiv ? 'IGEN (+2/-1)' : 'NEM (+1/0)'})`;
+        }
+
+
+        function startNextQuestion() {
+            // --- Játék indításának előkészítése (csak az első híváskor fut le) ---
+            if (esemenyekKeverve.length === 0) {
+                // Keverd össze az eseményeket a játék elején
+                esemenyekKeverve = shuffleArray(eredetiOsszesEsemeny);
+                aktualisEsemenyIndex = 0; 
+            }
+
+            const par = getNextPair();
+            const kerdesKontener = document.getElementById('kerdes-kontener');
+            const eredmenyDiv = document.getElementById('eredmeny-kontener');
+            
+            eredmenyDiv.innerHTML = '';
+            eredmenyDiv.className = 'eredmeny';
+
+            if (par === null) {
+                kerdesKontener.innerHTML = `<h2>🏁 A játéknak vége!</h2><p>Gratulálok! Végső pontszámod: <strong>${aktualisPontszam}</strong></p>`;
+                return;
+            }
+
+            const duplazoButton = `
+                <button id="duplazo-gomb" onclick="toggleDuplazo()" style="background-color: #ffc107; color: #333;">
+                    Dupla vagy Mínusz (Aktuális: ${duplazoAktiv ? 'IGEN (+2/-1)' : 'NEM (+1/0)'})
+                </button>
+                <div class="info">
+                    Egy kérdésre csak egyszer aktiválható.
+                </div>
+            `;
+            
+            kerdesKontener.innerHTML = `
+                <div class="esemeny-par">
+                    <div class="esemeny">
+                        <div class="esemeny-title">A) Esemény:</div>
+                        <img src="${par.A.kepFajl}" alt="A esemény: ${par.A.leiras}" title="${par.A.leiras}">
+                        <p>${par.A.leiras}</p>
+                    </div>
+                    
+                    <div class="esemeny">
+                        <div class="esemeny-title">B) Esemény:</div>
+                        <img src="${par.B.kepFajl}" alt="B esemény: ${par.B.leiras}" title="${par.B.leiras}">
+                        <p>${par.B.leiras}</p>
+                    </div>
+                </div>
+
+                <div class="controls">
+                    <h3>Melyik esemény történt korábban?</h3>
+                    <button onclick="evaluateGuess('A')" style="background-color: #28a745; color: white;">A volt előbb</button>
+                    <button onclick="evaluateGuess('B')" style="background-color: #dc3545; color: white;">B volt előbb</button>
+                    <button onclick="evaluateGuess('E')" style="background-color: #17a2b8; color: white;">E: Egy évben</button>
+                    
+                    <h3 style="margin-top: 20px;">Pontozás opció:</h3>
+                    ${duplazoButton}
+                </div>
+            `;
+        }
+
+
+        // Játék indítása az oldal betöltésekor
+        startNextQuestion();
+    </script>
+
+</body>
+</html>
